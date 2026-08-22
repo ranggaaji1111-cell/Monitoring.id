@@ -321,15 +321,22 @@
     }
 
     /* Durasi input */
-    .durasi-wrap {
+    .durasi-label {
+      font-size: 0.66rem;
+      color: #00cc77;
+      letter-spacing: 0.05em;
       margin-top: 12px;
+      margin-bottom: 6px;
+    }
+
+    .durasi-wrap {
       display: flex;
       align-items: center;
       gap: 8px;
     }
 
     .durasi-wrap input[type="number"] {
-      width: 80px;
+      width: 160px;
       padding: 8px 10px;
       background: #0a1a12;
       border: 1px solid var(--green);
@@ -569,11 +576,13 @@
   <!-- POMPA -->
   <div class="pompa-panel">
     <div class="pompa-info">
-      <div class="pompa-label">Status Pompa</div>
+      <div class="pompa-label">Pompa Nutrisi</div>
       <div class="pompa-status off" id="pompaStatus">● STANDBY</div>
       <div class="timer-text" id="timerText"></div>
+      <div class="durasi-label">SET TIMER PUMP</div>
       <div class="durasi-wrap">
-        <input type="number" id="durasiInput" value="60" min="1" max="3600">
+        <input type="number" id="durasiInput" placeholder="--In Here--" min="1" max="3600"
+          onfocus="this.select()">
         <span>detik</span>
       </div>
     </div>
@@ -707,9 +716,9 @@
     const timerEl = document.getElementById('timerText');
     const durasiInput = document.getElementById('durasiInput');
 
-    // ambil durasi dari kotak input, default 60 detik kalau kosong/tidak valid
+    // ambil durasi dari kotak input; kalau kosong/tidak valid, pakai placeholder (60) sebagai default
     let waktu = parseInt(durasiInput.value);
-    if (isNaN(waktu) || waktu < 1) waktu = 60;
+    if (isNaN(waktu) || waktu < 1) waktu = parseInt(durasiInput.placeholder) || 60;
     durasiInput.disabled = true; // kunci input selama pompa jalan
 
     client.publish('tds/sensor1/pompa', 'ON');
