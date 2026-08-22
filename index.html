@@ -398,64 +398,52 @@
     .btn-pompa.running::before { background: var(--red); }
     .btn-pompa.running:hover { color: #050e0a; box-shadow: 0 0 28px rgba(255,68,102,0.3); }
 
-    /* ── HISTORY ── */
-    .history-panel {
+    /* ── GRAFIK TREN ── */
+    .chart-panel {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 24px;
     }
 
-    .history-title {
+    .chart-title {
       font-size: 0.65rem;
       letter-spacing: 0.3em;
       text-transform: uppercase;
       color: #00ff88;
       margin-bottom: 16px;
       display: flex; align-items: center; gap: 8px;
+      justify-content: space-between;
+      flex-wrap: wrap;
     }
 
-    .history-title::before { content: '▶'; font-size: 0.5rem; color: var(--green); }
+    .chart-title::before { content: '▶'; font-size: 0.5rem; color: var(--green); margin-right: -4px; }
 
-    .history-list {
-      list-style: none;
+    .chart-legend {
       display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 180px;
-      overflow-y: auto;
+      gap: 16px;
+      font-size: 0.62rem;
+      letter-spacing: 0.05em;
+      text-transform: none;
     }
 
-    .history-list::-webkit-scrollbar { width: 4px; }
-    .history-list::-webkit-scrollbar-track { background: transparent; }
-    .history-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .chart-legend span { display: flex; align-items: center; gap: 5px; }
 
-    .history-item { color: #00ff88 !important;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 0.72rem;
-      color: #00ff88;
-      padding: 8px 12px;
-      border: 1px solid rgba(0,255,136,0.07);
-      border-radius: 6px;
-      animation: fadeIn 0.3s ease;
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .legend-dot.tds { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .legend-dot.suhu { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+
+    #trendCanvas {
+      width: 100%;
+      height: 160px;
+      display: block;
     }
 
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(-6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .history-item .hi-time { color: #00dd77; min-width: 60px; }
-    .history-item .hi-tds { color: var(--green); }
-    .history-item .hi-suhu { color: var(--cyan); }
-
-    .empty-state { color: #00aa55 !important;
+    .chart-empty { color: #00aa55 !important;
       text-align: center;
       color: #00bb66;
       font-size: 0.72rem;
-      padding: 24px;
+      padding: 40px 24px;
       letter-spacing: 0.15em;
     }
 
@@ -591,12 +579,17 @@
     </button>
   </div>
 
-  <!-- HISTORY -->
-  <div class="history-panel">
-    <div class="history-title">Log Data Terakhir</div>
-    <ul class="history-list" id="historyList">
-      <li class="empty-state">Menunggu data dari sensor...</li>
-    </ul>
+  <!-- GRAFIK TREN -->
+  <div class="chart-panel">
+    <div class="chart-title">
+      <span>Grafik Tren</span>
+      <div class="chart-legend">
+        <span><i class="legend-dot tds"></i>TDS (ppm)</span>
+        <span><i class="legend-dot suhu"></i>Suhu (°C)</span>
+      </div>
+    </div>
+    <canvas id="trendCanvas"></canvas>
+    <div class="chart-empty" id="chartEmpty">Menunggu data dari sensor...</div>
   </div>
 
   <footer>MONITORING.ID v1.0 &nbsp;|&nbsp; MQTT BROKER: HIVEMQ</footer>
@@ -620,7 +613,8 @@
 
   let countdownInterval = null;
   let isRunning = false;
-  const history = [];
+  const trendData = []; // {tds, suhu} — data terbaru buat digambar di grafik
+  const MAX_POINTS = 40; // jumlah titik maksimal yang ditampilkan di grafik
 
   // CONNECTION
   client.on('connect', () => {
@@ -659,25 +653,76 @@
       if (suhu > 30) suhuEl.classList.add('danger');
       else if (suhu > 28) suhuEl.classList.add('warn');
 
-      // Log history
-      addHistory(tds, suhu);
+      // Tambah data ke grafik tren
+      addTrendPoint(tds, suhu);
     } catch(e) {}
   });
 
-  function addHistory(tds, suhu) {
-    const now = new Date();
-    const time = now.toTimeString().slice(0,8);
-    history.unshift({ time, tds, suhu });
-    if (history.length > 20) history.pop();
-
-    const list = document.getElementById('historyList');
-    list.innerHTML = history.map(h => `
-      <li class="history-item">
-        <span class="hi-time">${h.time}</span>
-        <span class="hi-tds">TDS: ${isNaN(h.tds) ? '—' : h.tds.toFixed(0)} ppm</span>
-        <span class="hi-suhu">Suhu: ${isNaN(h.suhu) ? '—' : h.suhu.toFixed(1)}°C</span>
-      </li>`).join('');
+  function addTrendPoint(tds, suhu) {
+    trendData.push({ tds, suhu });
+    if (trendData.length > MAX_POINTS) trendData.shift();
+    drawChart();
   }
+
+  function drawChart() {
+    const canvas = document.getElementById('trendCanvas');
+    const emptyEl = document.getElementById('chartEmpty');
+
+    if (trendData.length === 0) {
+      canvas.style.display = 'none';
+      emptyEl.style.display = 'block';
+      return;
+    }
+    canvas.style.display = 'block';
+    emptyEl.style.display = 'none';
+
+    // Set resolusi canvas sesuai ukuran tampilan (biar tajam di HP)
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const W = rect.width, H = rect.height;
+    const padding = 8;
+    ctx.clearRect(0, 0, W, H);
+
+    const tdsVals = trendData.map(d => d.tds).filter(v => !isNaN(v));
+    const suhuVals = trendData.map(d => d.suhu).filter(v => !isNaN(v));
+    if (tdsVals.length === 0 && suhuVals.length === 0) return;
+
+    const tdsMax = Math.max(...tdsVals, 1);
+    const tdsMin = Math.min(...tdsVals, 0);
+    const suhuMax = Math.max(...suhuVals, 1);
+    const suhuMin = Math.min(...suhuVals, 0);
+
+    function drawLine(values, min, max, color) {
+      if (values.length < 2) return;
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      const range = (max - min) || 1;
+      values.forEach((v, i) => {
+        const x = padding + (i / (values.length - 1)) * (W - padding * 2);
+        const y = H - padding - ((v - min) / range) * (H - padding * 2);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // titik terakhir
+      const lastX = padding + (W - padding * 2);
+      const lastY = H - padding - ((values[values.length - 1] - min) / range) * (H - padding * 2);
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 3, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    drawLine(tdsVals, tdsMin, tdsMax, '#00ff88');
+    drawLine(suhuVals, suhuMin, suhuMax, '#00e5ff');
+  }
+
 
   // ── PWA Install ──
   let deferredPrompt = null;
@@ -709,16 +754,32 @@
   // POMPA
   function pompaOn() {
     if (isRunning) return;
+
+    const durasiInput = document.getElementById('durasiInput');
+
+    // WAJIB isi durasi dulu — gak ada default otomatis
+    let waktu = parseInt(durasiInput.value);
+    if (isNaN(waktu) || waktu < 1) {
+      alert('Isi dulu durasi pompa (dalam detik) sebelum menyalakan.');
+      durasiInput.focus();
+      return;
+    }
+    if (waktu > 3600) {
+      alert('Durasi maksimal 3600 detik (1 jam).');
+      durasiInput.focus();
+      return;
+    }
+
+    // Konfirmasi sebelum benar-benar menyalakan pompa
+    const konfirmasi = confirm(`Nyalakan pompa nutrisi selama ${waktu} detik?`);
+    if (!konfirmasi) return;
+
     isRunning = true;
 
     const btn = document.getElementById('btnPompa');
     const statusEl = document.getElementById('pompaStatus');
     const timerEl = document.getElementById('timerText');
-    const durasiInput = document.getElementById('durasiInput');
 
-    // ambil durasi dari kotak input; kalau kosong/tidak valid, pakai placeholder (60) sebagai default
-    let waktu = parseInt(durasiInput.value);
-    if (isNaN(waktu) || waktu < 1) waktu = parseInt(durasiInput.placeholder) || 60;
     durasiInput.disabled = true; // kunci input selama pompa jalan
 
     client.publish('tds/sensor1/pompa', 'ON');
@@ -744,6 +805,7 @@
         btn.classList.remove('running');
         btn.querySelector('span').textContent = '▶ START POMPA';
         durasiInput.disabled = false; // buka lagi input-nya
+        durasiInput.value = ''; // kosongkan biar gampang isi ulang buat next run
         isRunning = false;
         setTimeout(() => { timerEl.textContent = ''; }, 3000);
       }
