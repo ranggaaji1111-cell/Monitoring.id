@@ -51,7 +51,7 @@ function pompaOn(){
   client.publish('tds/sensor1/pompa','ON');
   document.getElementById("statusPompa").innerHTML = "Pompa: ON";
 
-  let waktu = 10;
+  let waktu = 60;
 
   // tampil awal
   document.getElementById("timer").innerHTML = "OFF dalam " + waktu + " detik";
