@@ -182,22 +182,19 @@
     .metrics {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 20px;
+      gap: 12px;
       margin-bottom: 24px;
-    }
-
-    @media (max-width: 520px) {
-      .metrics { grid-template-columns: 1fr; }
     }
 
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 28px 24px;
+      padding: 18px 14px;
       position: relative;
       overflow: hidden;
       transition: border-color 0.3s, box-shadow 0.3s;
+      min-width: 0; /* biar konten gak dorong lebar card melebihi kolom grid */
     }
 
     .card::before {
@@ -215,25 +212,29 @@
     }
 
     .card-label {
-      font-size: 0.65rem;
-      letter-spacing: 0.3em;
+      font-size: 0.6rem;
+      letter-spacing: 0.15em;
       text-transform: uppercase;
       color: #00ff88;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .card-label::before {
       content: '▶';
       font-size: 0.5rem;
       color: var(--green);
+      flex-shrink: 0;
     }
 
     .card-value {
       font-family: var(--display);
-      font-size: clamp(2.8rem, 8vw, 3.8rem);
+      font-size: clamp(1.8rem, 9vw, 3.8rem);
       font-weight: 700;
       color: #00ff88;
       text-shadow: 0 0 24px var(--green-glow);
@@ -351,10 +352,90 @@
       opacity: 0.5;
     }
 
+    .durasi-wrap input[type="time"] {
+      padding: 8px 10px;
+      background: #0a1a12;
+      border: 1px solid var(--green);
+      border-radius: 6px;
+      color: var(--green);
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      color-scheme: dark;
+    }
+
     .durasi-wrap span {
       font-size: 0.72rem;
       color: #00dd77;
       letter-spacing: 0.1em;
+    }
+
+    /* Panel Penyiraman: 2 kolom sejajar (manual | jadwal) biar gak makan tempat vertikal */
+    .siram-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .siram-grid > div:first-child {
+      border-right: 1px solid var(--border);
+      padding-right: 14px;
+    }
+
+    /* Di kolom sempit, input menyesuaikan lebar kolom (bukan lebar tetap) biar gak overflow,
+       dan font/padding diperkecil biar placeholder "--In Here--" gak kepotong */
+    .siram-grid input[type="number"],
+    .siram-grid input[type="time"] {
+      width: 100%;
+      font-size: 0.72rem;
+      padding: 8px 6px;
+    }
+
+    .siram-grid .durasi-wrap {
+      gap: 6px;
+    }
+
+    .siram-grid .durasi-wrap span {
+      font-size: 0.62rem;
+      white-space: nowrap;
+    }
+
+    /* Kolom dibikin flex vertikal penuh tinggi, tombol didorong ke bawah -
+       biar tombol START & SIMPAN/HAPUS sejajar rapi di baris yang sama */
+    .siram-col {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    /* Tinggi tombol diseragamkan (44px) buat START, SIMPAN, & HAPUS -
+       ini class dipakai baik di <button> START langsung, maupun di <div>
+       pembungkus baris SIMPAN+HAPUS */
+    .siram-col-btn {
+      margin-top: auto;
+      width: 100%;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 0;
+    }
+
+    /* Tombol SIMPAN & HAPUS di dalam baris ikut penuhi tinggi 44px induknya */
+    .siram-col-btn > button {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      white-space: nowrap;
+      font-size: 0.68rem;
+    }
+
+    /* Cegah teks tombol (ikon + label) kepecah jadi 2 baris */
+    .btn-pompa span {
+      white-space: nowrap;
     }
 
     /* Button */
@@ -582,6 +663,61 @@
     </button>
   </div>
 
+  <!-- PENYIRAMAN KEBUN (manual + jadwal, satu relay GPIO27) -->
+  <div class="pompa-panel" style="padding:20px 14px;">
+    <div class="pompa-info" style="width:100%;">
+      <div class="pompa-label">Penyiraman Kebun</div>
+
+      <div class="siram-grid">
+        <!-- KOLOM KIRI: kontrol manual -->
+        <div class="siram-col">
+          <div>
+            <div class="pompa-status off" id="siramStatus">● STANDBY</div>
+            <div class="timer-text" id="siramTimerText"></div>
+            <div class="durasi-label" style="margin-top:10px;">SET TIMER PENYIRAMAN</div>
+            <div class="durasi-wrap">
+              <input type="number" id="siramInput" placeholder="--In Here--" min="1" max="3600"
+                onfocus="this.select()">
+              <span>detik</span>
+            </div>
+          </div>
+          <button class="btn-pompa siram-col-btn" id="btnSiram" onclick="siramOn()">
+            <span>▶ START</span>
+          </button>
+        </div>
+
+        <!-- KOLOM KANAN: jadwal otomatis -->
+        <div class="siram-col">
+          <div>
+            <div class="durasi-label">JADWAL OTOMATIS</div>
+            <div class="timer-text" id="jadwalStatusText">Belum ada jadwal aktif</div>
+
+            <div class="durasi-label" style="margin-top:10px;">Jam Penyiraman</div>
+            <div class="durasi-wrap">
+              <input type="time" id="jadwalJamInput">
+            </div>
+
+            <div class="durasi-label">Durasi Penyiraman</div>
+            <div class="durasi-wrap" style="margin-bottom:28px;">
+              <input type="number" id="jadwalDurasiInput" placeholder="--In Here--" min="1" max="3600">
+              <span>detik</span>
+            </div>
+          </div>
+
+          <div class="siram-col-btn" style="display:flex; gap:8px;">
+            <button class="btn-pompa" id="btnSimpanJadwal" onclick="simpanJadwal()" style="flex:1; min-width:0; padding:9px 4px; font-size:0.6rem;">
+              <span>💾 SIMPAN</span>
+            </button>
+            <button class="btn-pompa" id="btnHapusJadwal" onclick="hapusJadwal()" style="flex:1; min-width:0; padding:9px 4px; font-size:0.6rem; background:transparent; border-color:var(--red); color:var(--red); box-shadow:none;">
+              <span>✕ HAPUS</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
   <!-- GRAFIK TREN -->
   <div class="chart-panel">
     <div class="chart-title">
@@ -616,6 +752,8 @@
 
   let countdownInterval = null;
   let isRunning = false;
+  let siramInterval = null;
+  let isSiramRunning = false;
   const trendData = []; // {tds, suhu} — data terbaru buat digambar di grafik
   const MAX_POINTS = 40; // jumlah titik maksimal yang ditampilkan di grafik
 
@@ -624,6 +762,7 @@
     document.getElementById('connDot').classList.add('connected');
     document.getElementById('connLabel').textContent = 'TERHUBUNG KE BROKER';
     client.subscribe('tds/sensor1/data');
+    client.subscribe('tds/sensor1/jadwal_siram'); // baca retained message = jadwal terakhir yang tersimpan
   });
 
   client.on('error', () => {
@@ -632,6 +771,34 @@
 
   // RECEIVE DATA
   client.on('message', (topic, message) => {
+
+    // Pesan dari topic jadwal (retained) — dipakai buat nampilin ulang jadwal
+    // yang tersimpan tiap kali dashboard dibuka/di-refresh
+    if (topic === 'tds/sensor1/jadwal_siram') {
+      const payload = message.toString();
+      const statusText = document.getElementById('jadwalStatusText');
+      const jamInput = document.getElementById('jadwalJamInput');
+      const durasiInput = document.getElementById('jadwalDurasiInput');
+
+      if (payload === '' || payload === 'OFF') {
+        statusText.textContent = 'Belum ada jadwal aktif';
+        jamInput.value = '';
+        durasiInput.value = '';
+        return;
+      }
+
+      const commaIdx = payload.indexOf(',');
+      if (commaIdx > 0) {
+        const jam = payload.substring(0, commaIdx);
+        const durasi = payload.substring(commaIdx + 1);
+        jamInput.value = jam;
+        durasiInput.value = durasi;
+        statusText.textContent = `Jadwal aktif: tiap hari jam ${jam}, durasi ${durasi} detik`;
+      }
+      return;
+    }
+
+    // Pesan data sensor (JSON) dari ESP32
     try {
       const data = JSON.parse(message.toString());
 
@@ -813,6 +980,115 @@
         setTimeout(() => { timerEl.textContent = ''; }, 3000);
       }
     }, 1000);
+  }
+
+  // PENYIRAMAN
+  function siramOn() {
+    if (isSiramRunning) return;
+
+    const siramInput = document.getElementById('siramInput');
+
+    // WAJIB isi durasi dulu — gak ada default otomatis
+    let waktu = parseInt(siramInput.value);
+    if (isNaN(waktu) || waktu < 1) {
+      alert('Isi dulu durasi penyiraman (dalam detik) sebelum menyalakan.');
+      siramInput.focus();
+      return;
+    }
+    if (waktu > 3600) {
+      alert('Durasi maksimal 3600 detik (1 jam).');
+      siramInput.focus();
+      return;
+    }
+
+    // Konfirmasi sebelum benar-benar menyalakan penyiraman
+    const konfirmasi = confirm(`Nyalakan penyiraman selama ${waktu} detik?`);
+    if (!konfirmasi) return;
+
+    isSiramRunning = true;
+
+    const btn = document.getElementById('btnSiram');
+    const statusEl = document.getElementById('siramStatus');
+    const timerEl = document.getElementById('siramTimerText');
+
+    siramInput.disabled = true; // kunci input selama penyiraman jalan
+
+    client.publish('tds/sensor1/penyiraman', 'ON');
+    statusEl.textContent = '● AKTIF';
+    statusEl.className = 'pompa-status on';
+    btn.classList.add('running');
+    btn.querySelector('span').textContent = '⏳ RUNNING...';
+
+    timerEl.textContent = `Otomatis OFF dalam ${waktu} detik`;
+
+    if (siramInterval) clearInterval(siramInterval);
+
+    siramInterval = setInterval(() => {
+      waktu--;
+      timerEl.textContent = `Otomatis OFF dalam ${waktu} detik`;
+
+      if (waktu <= 0) {
+        clearInterval(siramInterval);
+        client.publish('tds/sensor1/penyiraman', 'OFF');
+        statusEl.textContent = '● STANDBY';
+        statusEl.className = 'pompa-status off';
+        timerEl.textContent = 'Penyiraman selesai.';
+        btn.classList.remove('running');
+        btn.querySelector('span').textContent = '▶ START';
+        siramInput.disabled = false; // buka lagi input-nya
+        siramInput.value = ''; // kosongkan biar gampang isi ulang buat next run
+        isSiramRunning = false;
+        setTimeout(() => { timerEl.textContent = ''; }, 3000);
+      }
+    }, 1000);
+  }
+
+  // ── JADWAL OTOMATIS PENYIRAMAN ──
+  // Jadwal disimpan & dijalankan di ESP32 (bukan di browser), supaya tetap
+  // jalan otomatis walau dashboard/HP ditutup. Dashboard cuma buat kirim
+  // pengaturan jam & durasinya ke ESP32 lewat MQTT (retained message).
+
+  function simpanJadwal() {
+    const jamInput = document.getElementById('jadwalJamInput');
+    const durasiInput = document.getElementById('jadwalDurasiInput');
+    const statusText = document.getElementById('jadwalStatusText');
+
+    if (!jamInput.value) {
+      alert('Pilih dulu jam penyiraman.');
+      return;
+    }
+    const durasi = parseInt(durasiInput.value);
+    if (isNaN(durasi) || durasi < 1) {
+      alert('Isi dulu durasi penyiraman (dalam detik).');
+      durasiInput.focus();
+      return;
+    }
+    if (durasi > 3600) {
+      alert('Durasi maksimal 3600 detik (1 jam).');
+      durasiInput.focus();
+      return;
+    }
+
+    const konfirmasi = confirm(`Simpan jadwal penyiraman otomatis tiap hari jam ${jamInput.value} selama ${durasi} detik?`);
+    if (!konfirmasi) return;
+
+    // payload format: "HH:MM,durasidetik" - dikirim sebagai retained message
+    // biar ESP32 tetap dapat jadwal ini walau baru nyala/restart setelah pesan dikirim
+    const payload = `${jamInput.value},${durasi}`;
+    client.publish('tds/sensor1/jadwal_siram', payload, { retain: true });
+
+    statusText.textContent = `Jadwal aktif: tiap hari jam ${jamInput.value}, durasi ${durasi} detik`;
+  }
+
+  function hapusJadwal() {
+    const konfirmasi = confirm('Hapus jadwal otomatis penyiraman?');
+    if (!konfirmasi) return;
+
+    client.publish('tds/sensor1/jadwal_siram', 'OFF', { retain: true });
+
+    document.getElementById('jadwalJamInput').value = '';
+    document.getElementById('jadwalDurasiInput').value = '';
+    document.getElementById('jadwalStatusText').textContent = 'Belum ada jadwal aktif';
   }
 </script>
 </body>
